@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bałtycka Ekspedycja: Interaktywny Plan Podróży</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Baltic Calm -->
+    <!-- Application Structure Plan: Aplikacja została zaprojektowana jako interaktywny pulpit nawigacyjny, a nie liniowy raport. Główne sekcje (Pulpit, Dziennik, Mapa, Atlas) są zorganizowane w formie zakładek, co ułatwia dostęp do różnych typów informacji: logistyki (budżet, sprzęt), wizualizacji trasy, szczegółów planu i pogłębionej wiedzy o krajobrazach. Ta struktura jest bardziej intuicyjna i angażująca, koncentrując się na eksploracji wysp. -->
+    <!-- Visualization & Content Choices: Budżet -> Cel: Porównanie -> Wizualizacja: Wykres kołowy (Chart.js) z nową kategorią "Promy". Itinerer -> Cel: Organizacja -> Wizualizacja: Interaktywna oś czasu (HTML/CSS/JS) z nowym planem. Trasa -> Cel: Wizualizacja przestrzenna -> Wizualizacja: Interaktywna mapa (Leaflet.js) z nowymi punktami i trasą promową. Profile obiektów -> Cel: Informacja -> Wizualizacja: Rozwijane karty (HTML/CSS/JS) z opisami wysp i latarni. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .tab-btn.active {
+            border-color: #0d9488;
+            color: #0d9488;
+            font-weight: 600;
+        }
+        .timeline-item-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.5s ease-in-out, padding 0.5s ease-in-out;
+            padding-top: 0;
+            padding-bottom: 0;
+        }
+        .timeline-item.active .timeline-item-content {
+            max-height: 1500px;
+            padding-top: 1rem;
+            padding-bottom: 1.5rem;
+        }
+        .timeline-item-header {
+            cursor: pointer;
+        }
+        .chart-container {
+            position: relative;
+            height: 320px;
+            width: 100%;
+            max-width: 320px;
+            margin: auto;
+        }
+        #map {
+            height: 65vh;
+            width: 100%;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        @media (min-width: 640px) {
+            .chart-container {
+                height: 350px;
+                max-width: 350px;
+            }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <header class="bg-white shadow-md">
+        <div class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 text-center">
+            <h1 class="text-4xl md:text-5xl font-bold text-teal-800">Bałtycka Ekspedycja Wyspowa</h1>
+            <p class="mt-2 text-lg text-gray-600">Interaktywny przewodnik po dzikich krajobrazach, latarniach morskich i zachodach słońca Estonii</p>
+            <div class="mt-6 flex justify-center items-center space-x-4 md:space-x-8 text-gray-700">
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-teal-600">7</div>
+                    <div class="text-sm">Dni</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-teal-600">3</div>
+                    <div class="text-sm">Wyspy</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-teal-600">~1800</div>
+                    <div class="text-sm">Kilometrów</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-teal-600">500€</div>
+                    <div class="text-sm">Budżet</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+        <div class="w-full">
+            <div class="border-b border-gray-300 mb-6">
+                <nav class="-mb-px flex justify-center space-x-2 md:space-x-8" aria-label="Tabs">
+                    <button data-tab="pulpit" class="tab-btn active whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
+                        Pulpit
+                    </button>
+                    <button data-tab="dziennik" class="tab-btn whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
+                        Dziennik
+                    </button>
+                    <button data-tab="mapa" class="tab-btn whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
+                        Mapa Trasy
+                    </button>
+                    <button data-tab="atlas" class="tab-btn whitespace-nowrap py-4 px-1 border-b-2 font-medium text-lg border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300">
+                        Atlas
+                    </button>
+                </nav>
+            </div>
+
+            <div id="pulpit" class="tab-content">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">Planowanie i Logistyka</h2>
+                    <p class="mt-2 text-md text-gray-600">Wszystko, co musisz wiedzieć, aby Twoja bałtycka przygoda była udana i mieściła się w budżecie.</p>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="lg:col-span-1 bg-white p-6 rounded-lg shadow-lg">
+                        <h3 class="text-2xl font-bold text-teal-800 mb-4 text-center">Analiza Budżetu</h3>
+                        <div class="chart-container">
+                            <canvas id="budgetChart"></canvas>
+                        </div>
+                        <p class="text-sm text-gray-500 mt-4 text-center">Dodatkowym kosztem są promy na wyspy, ale rezygnacja z płatnych atrakcji pozwala zmieścić się w budżecie.</p>
+                    </div>
+                    <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-lg">
+                        <h3 class="text-2xl font-bold text-teal-800 mb-4">Logistyka Wyspiarska</h3>
+                        <p class="text-gray-700 mb-4">Podróż na wyspy wymaga rezerwacji promów. Najlepiej zrobić to z wyprzedzeniem online na stronie <a href="https://www.praamid.ee" target="_blank" class="text-teal-600 hover:underline">praamid.ee</a>, aby zapewnić sobie miejsce i często uzyskać lepszą cenę. Pamiętaj, że na wyspach zasięg telefonu może być ograniczony, więc mapy offline są kluczowe.</p>
+                        <h3 class="text-2xl font-bold text-teal-800 mt-8 mb-4">Niezbędnik Łowcy Zachodów Słońca</h3>
+                        <ul class="space-y-3">
+                            <li class="flex items-start"><span class="text-teal-600 font-bold mr-2">✓</span><div><strong class="font-semibold">Nawigacja:</strong> Mapy offline i aplikacja RMK są absolutnie kluczowe, zwłaszcza na wyspach.</div></li>
+                            <li class="flex items-start"><span class="text-teal-600 font-bold mr-2">✓</span><div><strong class="font-semibold">Ochrona przed wiatrem:</strong> Na wybrzeżu i latarniach morskich bywa bardzo wietrznie. Dobra kurtka przeciwwiatrowa to podstawa.</div></li>
+                            <li class="flex items-start"><span class="text-teal-600 font-bold mr-2">✓</span><div><strong class="font-semibold">Sprzęt foto:</strong> Statyw do aparatu przyda się do zdjęć zachodów słońca i nocnego nieba.</div></li>
+                            <li class="flex items-start"><span class="text-teal-600 font-bold mr-2">✓</span><div><strong class="font-semibold">Latarka czołówka:</strong> Niezbędna do poruszania się po biwaku po zmroku.</div></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div id="dziennik" class="tab-content hidden">
+                 <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">Dziennik Podróży</h2>
+                    <p class="mt-2 text-md text-gray-600">Kliknij na wybrany dzień, aby rozwinąć szczegóły planu i odkryć, co Cię czeka.</p>
+                </div>
+                <div class="relative">
+                    <div class="border-l-4 border-teal-500 absolute h-full top-0 left-4"></div>
+                    <div id="timeline-container" class="space-y-8">
+                    </div>
+                </div>
+            </div>
+
+            <div id="mapa" class="tab-content hidden">
+                 <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">Mapa Trasy</h2>
+                    <p class="mt-2 text-md text-gray-600">Wizualizacja całej trasy ekspedycji. Kliknij na znaczniki, aby zobaczyć szczegóły.</p>
+                </div>
+                <div id="map"></div>
+            </div>
+
+            <div id="atlas" class="tab-content hidden">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-gray-800">Atlas Odkrywcy</h2>
+                    <p class="mt-2 text-md text-gray-600">Głębsze spojrzenie na fascynujące krajobrazy, które napotkasz na trasie.</p>
+                </div>
+                <div id="atlas-container" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white mt-12">
+        <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 text-center text-gray-500">
+            <p>Interaktywny plan podróży. Stworzone, by inspirować do odkrywania.</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const tabs = document.querySelectorAll('.tab-btn');
+            const contents = document.querySelectorAll('.tab-content');
+            let mapInitialized = false;
+
+            function initializeMap() {
+                if (mapInitialized) return;
+                
+                const map = L.map('map').setView([58.8, 24.0], 7);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(map);
+
+                const locations = [
+                    { lat: 54.102, lng: 23.094, name: "Start: Suwałki" },
+                    { lat: 56.961, lng: 23.597, name: "Dzień 1: Park Narodowy Kemeri" },
+                    { lat: 57.035, lng: 21.411, name: "Dzień 1: Jūrkalne" },
+                    { lat: 58.595, lng: 22.592, name: "Dzień 2: Klif Panga (Saaremaa)" },
+                    { lat: 57.955, lng: 22.059, name: "Dzień 3: Latarnia Sõrve (Saaremaa)" },
+                    { lat: 58.780, lng: 22.840, name: "Dzień 4: Cypel Saaretirp (Hiiumaa)" },
+                    { lat: 58.917, lng: 22.203, name: "Dzień 4: Latarnia Kõpu (Hiiumaa)" },
+                    { lat: 58.956, lng: 22.122, name: "Dzień 4: Latarnia Ristna (Hiiumaa)" },
+                    { lat: 59.090, lng: 22.590, name: "Dzień 4: Latarnia Tahkuna (Hiiumaa)" },
+                    { lat: 59.451, lng: 25.118, name: "Dzień 5: Wodospad Jägala" },
+                    { lat: 59.580, lng: 25.750, name: "Dzień 6: Park Narodowy Lahemaa" },
+                    { lat: 54.102, lng: 23.094, name: "Koniec: Suwałki" }
+                ];
+                
+                const routeLine = [ [54.102, 23.094], [56.961, 23.597], [57.035, 21.411], [58.416, 23.427] ];
+                const ferryLine1 = [ [58.416, 23.427], [58.563, 23.238] ]; 
+                const islandRoute1 = [ [58.563, 23.238], [58.595, 22.592], [57.955, 22.059], [58.403, 22.118] ];
+                const ferryLine2 = [ [58.403, 22.118], [58.583, 22.250] ];
+                const islandRoute2 = [ [58.583, 22.250], [58.780, 22.840], [58.917, 22.203], [58.956, 22.122], [59.090, 22.590], [58.900, 22.800] ];
+                const ferryLine3 = [ [58.900, 22.800], [58.973, 23.586] ];
+                const routeLine2 = [ [58.973, 23.586], [59.451, 25.118], [59.580, 25.750], [54.102, 23.094] ];
+
+                L.polyline(routeLine, { color: '#0d9488', weight: 5 }).addTo(map);
+                L.polyline(ferryLine1, { color: '#0d9488', weight: 5, dashArray: '5, 10' }).addTo(map);
+                L.polyline(islandRoute1, { color: '#0f766e', weight: 5 }).addTo(map);
+                L.polyline(ferryLine2, { color: '#0d9488', weight: 5, dashArray: '5, 10' }).addTo(map);
+                L.polyline(islandRoute2, { color: '#14b8a6', weight: 5 }).addTo(map);
+                L.polyline(ferryLine3, { color: '#0d9488', weight: 5, dashArray: '5, 10' }).addTo(map);
+                L.polyline(routeLine2, { color: '#0d9488', weight: 5 }).addTo(map);
+
+                const allPoints = locations.map(loc => [loc.lat, loc.lng]);
+                map.fitBounds(allPoints, {padding: [50, 50]});
+
+                locations.forEach(loc => {
+                    L.marker([loc.lat, loc.lng]).addTo(map)
+                        .bindPopup(`<b>${loc.name}</b>`);
+                });
+
+                mapInitialized = true;
+                setTimeout(() => map.invalidateSize(), 100);
+            }
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(item => item.classList.remove('active'));
+                    tab.classList.add('active');
+
+                    const target = tab.getAttribute('data-tab');
+                    contents.forEach(content => {
+                        if (content.id === target) {
+                            content.classList.remove('hidden');
+                        } else {
+                            content.classList.add('hidden');
+                        }
+                    });
+
+                    if (target === 'mapa') {
+                        initializeMap();
+                    }
+                });
+            });
+
+            const budgetData = {
+                labels: ['Paliwo', 'Jedzenie', 'Promy', 'Rezerwa'],
+                datasets: [{
+                    data: [210, 180, 60, 50],
+                    backgroundColor: ['#0f766e', '#14b8a6', '#5eead4', '#99f6e4'],
+                    borderColor: '#f8f9fa',
+                    hoverOffset: 4
+                }]
+            };
+
+            const budgetCtx = document.getElementById('budgetChart').getContext('2d');
+            new Chart(budgetCtx, {
+                type: 'doughnut',
+                data: budgetData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: { size: 14 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed !== null) {
+                                        label += new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'EUR' }).format(context.parsed);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            const timelineData = [
+                {
+                    day: 1,
+                    title: "Brama Bałtyku: Bagna i Klify",
+                    route: "Suwałki → Park Narodowy Kemeri → Jūrkalne (~400 km)",
+                    icon: "🌿",
+                    attractions: [
+                        { name: "Wielkie Torfowisko Kemeri", desc: "Spacer po drewnianej kładce przez surrealistyczny krajobraz bagna." },
+                        { name: "Klify Jūrkalne", desc: "Podziwianie zachodu słońca nad dzikim, erodującym wybrzeżem." }
+                    ],
+                    focus: "Dzień aklimatyzacji. Poczuj zapach Bałtyku i dzikiej przyrody. Pierwszy zachód słońca nad morzem ustawi nastrój całej wyprawy."
+                },
+                {
+                    day: 2,
+                    title: "Witaj na Wyspach: Pierwsze Spojrzenie na Saremę",
+                    route: "Jūrkalne → Pärnu → Prom (Virtsu-Kuivastu) → Klif Panga (~280 km)",
+                    icon: "🚢",
+                    attractions: [
+                        { name: "Prom na Saremę", desc: "Pierwsza morska przeprawa, poczuj klimat wyspiarskiego życia." },
+                        { name: "Klif Panga", desc: "Majestatyczny klif, idealne miejsce na obserwację ptaków i bezkresu morza." }
+                    ],
+                    focus: "Odkrywanie wyspy Saaremaa. Znajdź idealne miejsce biwakowe RMK nad samym morzem. Wieczorem polowanie na spektakularny zachód słońca z klifu."
+                },
+                {
+                    day: 3,
+                    title: "Saaremaa: Koniec Świata i Kosmiczne Ślady",
+                    route: "Eksploracja Saremy: Półwysep Sõrve i Krater Kaali",
+                    icon: "🛰️",
+                    attractions: [
+                        { name: "Półwysep i latarnia Sõrve", desc: "Wyczucie bycia na 'końcu świata', gdzie spotykają się dwa morza. Potężna latarnia morska." },
+                        { name: "Krater Kaali", desc: "Spacer wokół jeziorka powstałego po uderzeniu meteorytu. Unikalny krajobraz." }
+                    ],
+                    focus: "Kontrasty Saremy. Od wietrznego, surowego krajobrazu półwyspu Sõrve po tajemniczą atmosferę krateru. To dzień wielkich przestrzeni i opowieści zapisanych w ziemi."
+                },
+                {
+                    day: 4,
+                    title: "Hiuma: Królestwo Latarni i Wąskich Cypli",
+                    route: "Prom (Triigi-Sõru) → Saaretirp → Latarnie morskie",
+                    icon: "💡",
+                    attractions: [
+                        { name: "Cypel Saaretirp", desc: "Niezapomniany spacer po wąskim, kamienistym cyplu wcinającym się daleko w morze." },
+                        { name: "Latarnia Kõpu", desc: "Jedna z najstarszych działających latarni na świecie. Niesamowita historia i widoki." },
+                        { name: "Latarnie Tahkuna i Ristna", desc: "Odkrywanie kompleksu militarnego wokół Tahkuny i polowanie na zachód słońca przy latarni Ristna." }
+                    ],
+                    focus: "Hiuma to wyspa dla koneserów. Spacer po Saaretirp to jak chodzenie po wodzie. Każda latarnia ma inny charakter. Zachód słońca na zachodnim wybrzeżu Ristna to absolutny obowiązek."
+                },
+                {
+                    day: 5,
+                    title: "Powrót na Ląd i Potęga Wodospadu",
+                    route: "Prom (Heltermaa-Rohuküla) → Wodospad Jägala → Park Lahemaa (~150 km)",
+                    icon: "🌊",
+                    attractions: [
+                        { name: "Wodospad Jägala", desc: "Najszerszy naturalny wodospad w Estonii. Imponujący i głośny, zwłaszcza po deszczach." },
+                        { name: "Park Narodowy Lahemaa", desc: "Wjazd do krainy kamienistych plaż i gęstych lasów." }
+                    ],
+                    focus: "Pożegnanie z wyspami i spotkanie z siłą słodkiej wody. Kontrast między spokojem wysp a energią wodospadu. Wieczorem znalezienie cichego biwaku w sercu Lahemaa."
+                },
+                {
+                    day: 6,
+                    title: "Dzikość Lahemaa: Bagna i Puste Wybrzeża",
+                    route: "Eksploracja Parku Narodowego Lahemaa",
+                    icon: "🌲",
+                    attractions: [
+                        { name: "Bagno Viru", desc: "Wędrówka po kładce przez mistyczny krajobraz torfowiska o wschodzie słońca." },
+                        { name: "Kamieniste półwyspy", desc: "Odkrywanie dzikich plaż usianych głazami narzutowymi, szukanie idealnego kadru." }
+                    ],
+                    focus: "Pełne zanurzenie w dzikiej przyrodzie Lahemaa. To dzień powolnej eksploracji, wsłuchiwania się w odgłosy natury i cieszenia się spokojem z dala od cywilizacji."
+                },
+                {
+                    day: 7,
+                    title: "Pożegnanie z Bałtykiem i Powrót",
+                    route: "Lahemaa → Suwałki (~650 km)",
+                    icon: "🏁",
+                    attractions: [
+                        { name: "Ostatni wschód słońca", desc: "Warto wstać wcześnie, by pożegnać się z Bałtykiem." },
+                        { name: "Powrót do Polski", desc: "Długi, ale pełen wspomnień powrót do domu." }
+                    ],
+                    focus: "Czas na podsumowanie wyprawy. Długa droga powrotna to idealny moment na rozmowy o najlepszych momentach, najpiękniejszych widokach i planowanie kolejnych przygód."
+                }
+            ];
+
+            const timelineContainer = document.getElementById('timeline-container');
+            timelineData.forEach(item => {
+                const element = document.createElement('div');
+                element.className = 'timeline-item';
+                element.innerHTML = `
+                    <div class="timeline-item-header flex items-center">
+                        <div class="flex-shrink-0 w-8 h-8 rounded-full bg-teal-500 text-white flex items-center justify-center font-bold text-lg z-10">${item.icon}</div>
+                        <div class="ml-4">
+                            <h4 class="text-xl font-bold text-gray-800">Dzień ${item.day}: ${item.title}</h4>
+                            <p class="text-sm text-gray-500">${item.route}</p>
+                        </div>
+                    </div>
+                    <div class="timeline-item-content ml-4 pl-8 border-l-4 border-gray-200">
+                        <h5 class="font-bold mt-4 mb-2 text-teal-700">Kluczowe Atrakcje:</h5>
+                        <ul class="list-disc list-inside space-y-2 text-gray-600">
+                            ${item.attractions.map(attr => `<li><strong>${attr.name}:</strong> ${attr.desc}</li>`).join('')}
+                        </ul>
+                        <div class="mt-4 bg-teal-50 p-4 rounded-lg">
+                            <h6 class="font-semibold text-teal-800">Fokus Dnia:</h6>
+                            <p class="text-sm text-teal-900">${item.focus}</p>
+                        </div>
+                    </div>
+                `;
+                timelineContainer.appendChild(element);
+            });
+
+            document.querySelectorAll('.timeline-item-header').forEach(header => {
+                header.addEventListener('click', () => {
+                    const item = header.parentElement;
+                    item.classList.toggle('active');
+                });
+            });
+
+            const atlasData = [
+                {
+                    title: "Estońskie Wyspy: Duch Miejsca",
+                    content: "Saaremaa i Hiiumaa to coś więcej niż ląd otoczony wodą. To odrębne światy z własnym tempem życia i silnym poczuciem tożsamości. Krajobraz jest surowy, ukształtowany przez wiatr i morze. Charakteryzują go jałowcowe zarośla, kamieniste plaże i wiatraki. Miejsca takie jak cypel Saaretirp na Hiumie, wąski pas lądu wcinający się w morze, pozwalają poczuć potęgę i dzikość bałtyckiej natury w najczystszej postaci."
+                },
+                {
+                    title: "Latarnie Morskie: Strażnicy Bałtyku",
+                    content: "Latarnie na Hiumie to prawdziwe perły. Kõpu, zbudowana w XVI wieku, jest jedną z najstarszych na świecie. Jej masywna, kamienna konstrukcja opowiada historię czasów, gdy ogień na jej szczycie był jedynym drogowskazem dla żeglarzy. Ristna i Tahkuna to z kolei przykłady metalowych konstrukcji z czasów carskiej Rosji, kupionych na wystawie światowej w Paryżu. Każda z nich oferuje niesamowitą panoramę i jest idealnym punktem do obserwacji zachodów słońca."
+                },
+                {
+                    title: "Krajobrazy Lahemaa",
+                    content: "Park Narodowy Lahemaa to esencja estońskiego wybrzeża. Znajdziesz tu wszystko: głębokie lasy sosnowe, mistyczne bagna, które najlepiej odwiedzić o wschodzie słońca, oraz przede wszystkim dzikie, kamieniste półwyspy. To idealne miejsce na długie spacery, wsłuchiwanie się w szum fal i obserwowanie potężnych głazów narzutowych, pamiątek po epoce lodowcowej."
+                },
+                {
+                    title: "Fenomen Biwaków RMK",
+                    content: "Kluczem do swobodnego odkrywania Estonii jest sieć darmowych, państwowych miejsc biwakowych RMK. To unikat na skalę Europy. Każde miejsce jest wyposażone w wiatę, palenisko, toaletę i darmowe drewno na opał. Pozwala to na pełne zanurzenie się w naturze, legalnie i komfortowo, bez ponoszenia kosztów noclegu. Aplikacja RMK jest niezbędnym narzędziem każdego podróżnika."
+                }
+            ];
+
+            const atlasContainer = document.getElementById('atlas-container');
+            atlasData.forEach(item => {
+                const element = document.createElement('div');
+                element.className = 'timeline-item bg-white rounded-lg shadow-lg p-6';
+                element.innerHTML = `
+                    <div class="timeline-item-header flex justify-between items-center">
+                        <h3 class="text-xl font-bold text-teal-800">${item.title}</h3>
+                        <span class="text-2xl text-teal-500 transform transition-transform duration-300">+</span>
+                    </div>
+                    <div class="timeline-item-content">
+                        <p class="text-gray-600 mt-4">${item.content}</p>
+                    </div>
+                `;
+                atlasContainer.appendChild(element);
+                
+                element.querySelector('.timeline-item-header').addEventListener('click', (e) => {
+                    element.classList.toggle('active');
+                    const icon = e.currentTarget.querySelector('span');
+                    if (element.classList.contains('active')) {
+                        icon.style.transform = 'rotate(45deg)';
+                    } else {
+                        icon.style.transform = 'rotate(0deg)';
+                    }
+                });
+            });
+
+        });
+    </script>
+</body>
+</html>
